@@ -845,14 +845,13 @@ def adjust_nse_stocks():
 
     dt_str = dates.dt.strftime("%d-%b-%Y")
 
-    for actions in ("equityActions", "smeActions", "mfActions"):
-        # Store all pd.DataFrames with associated files names to be saved to file
-        # if no error occurs
-        df_commits: Dict[str, PreviousCommit] = {}
-        post_commits: List[Tuple[str, float]] = []
-        error_context = None
+    # Calculate every segment first and write files only if all succeed
+    df_commits: Dict[str, PreviousCommit] = {}
+    post_commits: List[Tuple[str, float]] = []
+    error_context = None
 
-        try:
+    try:
+        for actions in ("equityActions", "smeActions", "mfActions"):
             for act in meta[actions]:
                 sym = act["symbol"]
                 purpose = act["subject"].lower()
@@ -933,49 +932,49 @@ def adjust_nse_stocks():
                         post_commits.append((sym, adjustment_factor))
                         logger.warning(f"{sym}: {purpose}")
 
-        except Exception as e:
-            logging.critical(f"Adjustment Error - Context {error_context}")
-            # discard all pd.DataFrames and raise error,
-            # so changes can be rolled back
-            df_commits.clear()
-            raise e
-
-        # commit changes
-        for sym, commit in df_commits.items():
-            file: Path = commit["file"]
-            df: pd.DataFrame = commit["df"]
-
-            dt = dates.dt.replace(tzinfo=None)
-
-            if dt in df.index:
-                idx = df.index.get_loc(dt)
-
-                assert isinstance(idx, int)
-
-                close = df.at[df.index[idx], "Close"]
-                prev_close = df.at[df.index[idx - 1], "Close"]
-
-                diff = close / prev_close
-
-                if diff > 1.5 or diff < 0.67:
-                    context = f"Current Close {close}, Previous Close {prev_close}"
-
-                    logger.warning(
-                        f"WARN: Possible adjustment failure in {sym}: {context} - {dates.dt}"
-                    )
-            else:
-                logger.warning(
-                    f"Unable to verify adjustment on {sym} - Please confirm manually. - {dates.dt}"
-                )
-
-            df.to_csv(file)
-
+    except Exception as e:
+        logging.critical(f"Adjustment Error - Context {error_context}")
+        # discard all pd.DataFrames and raise error,
+        # so changes can be rolled back
         df_commits.clear()
+        raise e
 
-        if hook and hasattr(hook, "makeAdjustment") and post_commits:
-            hook.makeAdjustment(dates.dt, post_commits)
+    # commit changes
+    for sym, commit in df_commits.items():
+        file: Path = commit["file"]
+        df: pd.DataFrame = commit["df"]
 
-        post_commits.clear()
+        dt = dates.dt.replace(tzinfo=None)
+
+        if dt in df.index:
+            idx = df.index.get_loc(dt)
+
+            assert isinstance(idx, int)
+
+            close = df.at[df.index[idx], "Close"]
+            prev_close = df.at[df.index[idx - 1], "Close"]
+
+            diff = close / prev_close
+
+            if diff > 1.5 or diff < 0.67:
+                context = f"Current Close {close}, Previous Close {prev_close}"
+
+                logger.warning(
+                    f"WARN: Possible adjustment failure in {sym}: {context} - {dates.dt}"
+                )
+        else:
+            logger.warning(
+                f"Unable to verify adjustment on {sym} - Please confirm manually. - {dates.dt}"
+            )
+
+        df.to_csv(file)
+
+    df_commits.clear()
+
+    if hook and hasattr(hook, "makeAdjustment") and post_commits:
+        hook.makeAdjustment(dates.dt, post_commits)
+
+    post_commits.clear()
 
 
 def get_last_date(file):
