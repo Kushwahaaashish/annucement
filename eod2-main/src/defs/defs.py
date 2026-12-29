@@ -335,10 +335,11 @@ def update_pending_delivery_data(nse: NSE, date: str):
 
         # filter the pd.DataFrame for stocks series EQ, BE and BZ
         # https://www.nseindia.com/market-data/legend-of-series
-        df = df[df.SERIES.isin(VALID_SERIES)]
+        
 
         df.columns = df.columns.str.strip()
         df.SERIES = df.SERIES.str.strip()
+        df = df[df.SERIES.isin(VALID_SERIES)]
 
         if not pd.api.types.is_numeric_dtype(df.DELIV_QTY):
             df["DELIV_QTY"] = pd.to_numeric(df.DELIV_QTY.str.strip().replace("-", "0"))
